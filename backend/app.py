@@ -5,11 +5,14 @@ import io
 import os
 import re
 import secrets
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
 
@@ -30,12 +33,52 @@ from .seed import seed_if_empty
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FRONTEND = os.path.join(ROOT, "frontend")
 
-app = FastAPI(title="Fakhir Academy API", version="1.0.0")
 
-
-@app.on_event("startup")
-def startup() -> None:
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     seed_if_empty()
+    yield
+
+
+app = FastAPI(
+    title="Fakhir Academy API",
+    description="FastAPI backend for Fakhir Academy: auth, students, teachers, courses, attendance, fees and reports.",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException):
+    message = exc.detail if isinstance(exc.detail, str) else "Request failed"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"success": False, "message": message, "detail": exc.detail},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"success": False, "message": "Validation failed", "detail": exc.errors()},
+    )
 
 
 def ok(data: Any = None, message: str = "OK") -> dict:
@@ -207,6 +250,46 @@ def set_session(response: Response, token: str, remember: bool) -> None:
         samesite="lax",
         max_age=60 * 60 * 24 * (14 if remember else 1),
         path="/",
+    )
+
+
+@app.get("/api/health")
+def health():
+    return ok(
+        {
+            "status": "ok",
+            "framework": "FastAPI",
+            "service": "Fakhir Academy API",
+            "docs": "/docs",
+        },
+        "FastAPI is running",
+    )
+
+
+@app.get("/api")
+def api_index():
+    return ok(
+        {
+            "name": "Fakhir Academy API",
+            "framework": "FastAPI",
+            "version": "1.0.0",
+            "docs": "/docs",
+            "redoc": "/redoc",
+            "openapi": "/openapi.json",
+            "health": "/api/health",
+            "modules": [
+                "auth",
+                "dashboard",
+                "students",
+                "teachers",
+                "courses",
+                "attendance",
+                "fees",
+                "reports",
+                "settings",
+                "notifications",
+            ],
+        }
     )
 
 
