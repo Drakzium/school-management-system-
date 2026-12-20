@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Login — Fakhir Academy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body class="auth-body">
+  <div class="bg-fx" aria-hidden="true"></div>
+  <div class="auth-shell">
+    <section class="auth-visual">
+      <div class="brand">
+        <img src="/assets/logo-mark.png" alt="" />
+        <div class="brand-text"><strong>FAKHIR</strong><span>ACADEMY</span></div>
+      </div>
+      <h2>Learn. Build. Achieve.</h2>
+      <p>A premium academy workspace for administrators, teachers and students.</p>
+    </section>
+    <form class="auth-card" id="loginForm" novalidate>
+      <div class="brand">
+        <img src="/assets/logo-mark.png" alt="Fakhir Academy" />
+        <div class="brand-text"><strong>FAKHIR</strong><span>ACADEMY</span></div>
+      </div>
+      <h1>Welcome back</h1>
+      <p class="sub">Sign in to your academy dashboard.</p>
+      <div class="stack">
+        <label>Email or username
+          <input class="field" name="identifier" autocomplete="username" required />
+        </label>
+        <label>Password
+          <div class="password-wrap">
+            <input class="field" id="password" name="password" type="password" autocomplete="current-password" required />
+            <button type="button" id="togglePw">Show</button>
+          </div>
+        </label>
+        <div class="auth-row">
+          <label><input type="checkbox" name="remember" /> Remember me</label>
+          <a href="#" id="forgotLink">Forgot password</a>
+        </div>
+        <button class="btn btn-green" type="submit" id="loginBtn">Login</button>
+        <p class="sub">New student? <a href="/register">Create an account</a></p>
+        <p class="hint">Demo accounts<br>Admin: admin / Admin@123<br>Teacher: ayesha / Teacher@123<br>Student: ahmedkhan / Student@123</p>
+        <p id="loginError" class="form-error" hidden></p>
+      </div>
+    </form>
+  </div>
+  <div class="modal-back" id="forgotBack">
+    <div class="modal">
+      <h3>Reset password</h3>
+      <form id="forgotForm" class="stack">
+        <label>Account email<input class="field" name="email" type="email" required /></label>
+        <div id="resetFields" hidden>
+          <label>Reset token<input class="field" name="token" /></label>
+          <label>New password<input class="field" name="password" type="password" minlength="8" /></label>
+          <label>Confirm password<input class="field" name="confirm_password" type="password" minlength="8" /></label>
+        </div>
+        <p id="forgotMsg" class="hint"></p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" type="button" id="forgotCancel">Cancel</button>
+          <button class="btn btn-green" type="submit" id="forgotSubmit">Send reset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <script src="/js/api.js"></script>
+  <script>
+    const form = document.getElementById("loginForm");
+    const toggle = document.getElementById("togglePw");
+    toggle.onclick = () => {
+      const input = document.getElementById("password");
+      input.type = input.type === "password" ? "text" : "password";
+      toggle.textContent = input.type === "password" ? "Show" : "Hide";
+    };
+    const forgotBack = document.getElementById("forgotBack");
+    document.getElementById("forgotLink").onclick = (e) => {
+      e.preventDefault();
+      forgotBack.classList.add("open");
+    };
+    document.getElementById("forgotCancel").onclick = () => forgotBack.classList.remove("open");
+    forgotBack.addEventListener("click", (e) => { if (e.target.id === "forgotBack") forgotBack.classList.remove("open"); });
+    document.getElementById("forgotForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const msg = document.getElementById("forgotMsg");
+      const fields = document.getElementById("resetFields");
+      try {
+        if (fields.hidden) {
+          const res = await API.post("/api/auth/forgot", { email: fd.get("email") });
+          if (res.data.reset_token) {
+            fields.hidden = false;
+            e.target.token.value = res.data.reset_token;
+            document.getElementById("forgotSubmit").textContent = "Update password";
+            msg.textContent = "Reset token created. Set a new password.";
+          } else {
+            msg.textContent = res.message;
+          }
+        } else {
+          if (fd.get("password") !== fd.get("confirm_password")) {
+            msg.textContent = "Passwords do not match.";
+            return;
+          }
+          await API.post("/api/auth/reset", {
+            token: fd.get("token"),
+            password: fd.get("password"),
+            confirm_password: fd.get("confirm_password"),
+          });
+          msg.textContent = "Password updated. You can log in now.";
+          setTimeout(() => forgotBack.classList.remove("open"), 900);
+        }
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("loginBtn");
+      const err = document.getElementById("loginError");
+      err.hidden = true;
+      const fd = new FormData(form);
+      if (!fd.get("identifier") || !fd.get("password")) {
+        err.hidden = false;
+        err.textContent = "Enter your email or username and password.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Signing in...";
+      try {
+        const res = await API.post("/api/auth/login", {
+          identifier: fd.get("identifier"),
+          password: fd.get("password"),
+          remember: fd.get("remember") === "on",
+        });
+        API.setToken(res.data.token);
+        location.href = "/dashboard";
+      } catch (ex) {
+        err.hidden = false;
+        err.textContent = ex.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login";
+      }
+    };
+  </script>
+</body>
+</html>

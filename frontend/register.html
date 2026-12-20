@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student Registration — Fakhir Academy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body class="auth-body">
+  <div class="bg-fx" aria-hidden="true"></div>
+  <form class="auth-card auth-card-wide" id="regForm" novalidate>
+    <div class="brand">
+      <img src="/assets/logo-mark.png" alt="Fakhir Academy" />
+      <div class="brand-text"><strong>FAKHIR</strong><span>ACADEMY</span></div>
+    </div>
+    <h1>Student registration</h1>
+    <p class="sub">Create a student account. Administrator access is never granted here.</p>
+    <div class="form-grid">
+      <label>Full name <input class="field" name="full_name" required minlength="2" /></label>
+      <label>Email <input class="field" name="email" type="email" required /></label>
+      <label>Phone <input class="field" name="phone" required minlength="7" /></label>
+      <label>Course
+        <select class="field" name="course_id" id="courseSelect" required></select>
+      </label>
+      <label>Password
+        <div class="password-wrap">
+          <input class="field" id="password" name="password" type="password" minlength="8" required />
+          <button type="button" id="togglePw">Show</button>
+        </div>
+      </label>
+      <label>Confirm password
+        <div class="password-wrap">
+          <input class="field" id="confirmPassword" name="confirm_password" type="password" minlength="8" required />
+          <button type="button" id="toggleConfirm">Show</button>
+        </div>
+      </label>
+    </div>
+    <button class="btn btn-green" type="submit" id="regBtn" style="margin-top:16px;width:100%">Register</button>
+    <p class="sub" style="margin-top:14px">Already registered? <a href="/login">Login</a></p>
+    <p id="regMsg" class="hint"></p>
+  </form>
+  <script src="/js/api.js"></script>
+  <script>
+    function bindToggle(btnId, inputId) {
+      document.getElementById(btnId).onclick = () => {
+        const input = document.getElementById(inputId);
+        input.type = input.type === "password" ? "text" : "password";
+        document.getElementById(btnId).textContent = input.type === "password" ? "Show" : "Hide";
+      };
+    }
+    bindToggle("togglePw", "password");
+    bindToggle("toggleConfirm", "confirmPassword");
+    async function loadCourses() {
+      const res = await API.get("/api/public/courses");
+      document.getElementById("courseSelect").innerHTML = res.data.map(c => `<option value="${c.id}">${c.name} — Rs. ${c.fee}</option>`).join("");
+    }
+    loadCourses().catch(err => { document.getElementById("regMsg").textContent = err.message; });
+    document.getElementById("regForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("regBtn");
+      const msg = document.getElementById("regMsg");
+      const fd = new FormData(e.target);
+      msg.style.color = "#ff8aa0";
+      if (!fd.get("full_name") || !fd.get("email") || !fd.get("phone") || !fd.get("course_id")) {
+        msg.textContent = "Please complete every field.";
+        return;
+      }
+      if (String(fd.get("password")).length < 8) {
+        msg.textContent = "Password must be at least 8 characters.";
+        return;
+      }
+      if (fd.get("password") !== fd.get("confirm_password")) {
+        msg.textContent = "Passwords do not match.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Creating account...";
+      try {
+        const res = await API.post("/api/auth/register", {
+          full_name: fd.get("full_name"),
+          email: fd.get("email"),
+          phone: fd.get("phone"),
+          password: fd.get("password"),
+          confirm_password: fd.get("confirm_password"),
+          course_id: Number(fd.get("course_id")),
+        });
+        API.setToken(res.data.token);
+        msg.style.color = "#39FF00";
+        msg.textContent = "Registration successful. Redirecting...";
+        location.href = "/dashboard";
+      } catch (err) {
+        msg.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Register";
+      }
+    };
+  </script>
+</body>
+</html>
